@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "fragments": [
+    {
+      "order": 10,
+      "name": "defaults",
+      "pattern": "*",
+      "options": {
+        "ServerAliveInterval": "60",
+        "StrictHostKeyChecking": "accept-new"
+      }
+    },
+    {
+      "order": 20,
+      "name": "bastion",
+      "pattern": "bastion",
+      "options": {
+        "HostName": "bastion.log-archive.internal",
+        "User": "archivist",
+        "Port": "2222",
+        "ForwardAgent": "no"
+      }
+    },
+    {
+      "order": 30,
+      "name": "jump-hosts",
+      "pattern": "*.archive.internal",
+      "options": {
+        "ProxyJump": "bastion",
+        "User": "reader",
+        "IdentityFile": "~/.ssh/id_archive"
+      }
+    },
+    {
+      "order": 40,
+      "name": "cold-storage",
+      "pattern": "cold-*",
+      "options": {
+        "HostName": "%h.log-archive.internal",
+        "User": "reader",
+        "ProxyJump": "bastion",
+        "ServerAliveInterval": "30"
+      }
+    }
+  ]
+}
