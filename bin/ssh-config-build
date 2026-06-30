@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+#
+# ssh-config-build: compose an ssh config from ordered host fragments.
+# Manifest parsing lives in lib/fragments.sh; this file only handles the
+# command line, output routing, and exit codes.
+
+set -eu
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+repo_root=$(CDPATH= cd -- "$script_dir/.." && pwd)
+
+# shellcheck source=../lib/fragments.sh
+. "$repo_root/lib/fragments.sh"
+
+usage() {
+  cat <<'USAGE'
+usage: ssh-config-build --config PATH [--out PATH] [--check] [--strict]
+
+  --config PATH  manifest with the fragment list (required)
+  --out PATH     write the rendered config here instead of stdout
+  --check        exit 1 when the manifest order differs from sorted order
+  --strict       treat unknown option keys as errors
+USAGE
+}
+
+main() {
+  config=""
+  out=""
+  check=0
+  strict=0
+
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --config)
+        [ "$#" -ge 2 ] || die "--config needs a value" 2
+        config=$2
+        shift 2
+        ;;
+      --out)
+        [ "$#" -ge 2 ] || die "--out needs a value" 2
+        out=$2
+        shift 2
+        ;;
+      --check)
+        check=1
+        shift
+        ;;
+      --strict)
+        strict=1
+        shift
+        ;;
+      -h|--help)
+        usage
+        exit 0
+        ;;
+      *)
+        die "unknown argument: $1" 2
+        ;;
+    esac
+  done
+
+  [ -n "$config" ] || die "--config is required" 2
+  [ -f "$config" ] || die "manifest not found: $config" 2
+
+  rows=$(config_to_tsv "$config") || exit 2
+
+  if [ "$check" -eq 1 ]; then
+    if printf '%s\n' "$rows" | check_sorted; then
+      printf 'manifest order is canonical\n'
+      return 0
+    fi
+    printf 'manifest order differs from sorted order\n' >&2
+    return 1
+  fi
+
+  rendered=$(printf '%s\n' "$rows" | sort_fragments | STRICT=$strict render_config) || exit 3
+
+  if [ -n "$out" ]; then
+    out_dir=$(dirname -- "$out")
+    [ -d "$out_dir" ] || mkdir -p -- "$out_dir"
+    printf '%s\n' "$rendered" > "$out"
+    printf 'wrote %s\n' "$out"
+  else
+    printf '%s\n' "$rendered"
+  fi
+}
+
+main "$@"
